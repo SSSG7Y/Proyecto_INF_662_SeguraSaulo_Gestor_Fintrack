@@ -4,6 +4,8 @@ import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/finance_provider.dart';
+import '../widgets/summary_card_widget.dart';
+import '../widgets/transaction_tile_widget.dart';
 import 'categories_screen.dart';
 import 'login_screen.dart';
 import 'transaction_detail_screen.dart';
@@ -49,8 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
       text: existing != null ? existing.amount.toString() : '',
     );
     final dateController = TextEditingController(
-      text: existing?.date ??
-          DateTime.now().toIso8601String().split('T').first,
+      text: existing?.date ?? DateTime.now().toIso8601String().split('T').first,
     );
 
     final saved = await showDialog<bool>(
@@ -304,30 +305,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _SummaryColumn(
-                            label: 'Ingresos',
-                            value: finance.ingresos,
-                            color: Colors.green,
-                          ),
-                          _SummaryColumn(
-                            label: 'Egresos',
-                            value: finance.egresos,
-                            color: Colors.red,
-                          ),
-                          _SummaryColumn(
-                            label: 'Balance',
-                            value: finance.balance,
-                            color: Colors.blue,
-                          ),
-                        ],
-                      ),
-                    ),
+                  SummaryCardWidget(
+                    ingresos: finance.ingresos,
+                    egresos: finance.egresos,
+                    balance: finance.balance,
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -364,78 +345,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     )
                   else
-                    ...filteredTransactions.map((tx) {
-                      final isIncome = tx.type.toLowerCase() == 'ingreso';
-                      return Card(
-                        child: ListTile(
-                          onTap: () => _openDetail(tx),
-                          leading: Icon(
-                            isIncome
-                                ? Icons.arrow_downward
-                                : Icons.arrow_upward,
-                            color: isIncome ? Colors.green : Colors.red,
-                          ),
-                          title: Text(
-                            tx.categoryName ?? 'Categoría #${tx.categoryId}',
-                          ),
-                          subtitle: Text('${tx.type} • ${tx.date}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '\$${tx.amount.toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isIncome ? Colors.green : Colors.red,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.edit, size: 20),
-                                onPressed: () =>
-                                    _openTransactionDialog(existing: tx),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete, size: 20),
-                                onPressed: () => _confirmDelete(tx),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
+                    ...filteredTransactions.map(
+                      (tx) => TransactionTileWidget(
+                        transaction: tx,
+                        onTap: () => _openDetail(tx),
+                        onEdit: () => _openTransactionDialog(existing: tx),
+                        onDelete: () => _confirmDelete(tx),
+                      ),
+                    ),
                 ],
               ),
             ),
-    );
-  }
-}
-
-class _SummaryColumn extends StatelessWidget {
-  final String label;
-  final double value;
-  final Color color;
-
-  const _SummaryColumn({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 4),
-        Text(
-          '\$${value.toStringAsFixed(2)}',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-      ],
     );
   }
 }

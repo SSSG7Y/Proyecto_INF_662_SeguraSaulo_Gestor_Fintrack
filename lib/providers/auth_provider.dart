@@ -47,7 +47,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       await _apiService.logout();
     } catch (_) {
-      // Si el token ya expiró o no hay red, limpiamos el estado local igual
+      // Limpia el estado local aunque el servidor no responda o el token haya expirado
     } finally {
       _token = null;
       _apiService.setToken(null);

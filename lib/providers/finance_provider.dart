@@ -55,12 +55,11 @@ class FinanceProvider extends ChangeNotifier {
       await _dbHelper.cacheCategories(_categories);
       await _dbHelper.cacheTransactions(_transactions);
     } catch (e) {
-      // Fallback a caché local en SQLite si falla la red o API
       _categories = await _dbHelper.getCachedCategories();
       _transactions = await _dbHelper.getCachedTransactions();
       _recalculateSummaryFromTransactions();
       _isOffline = true;
-      _errorMessage = 'Mostrando datos guardados localemente';
+      _errorMessage = 'Mostrando datos guardados localmente';
     } finally {
       _isLoading = false;
       notifyListeners();

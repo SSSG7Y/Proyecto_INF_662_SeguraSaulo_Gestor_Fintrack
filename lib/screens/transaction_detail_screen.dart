@@ -152,6 +152,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       },
     );
 
+    final finalAmount = double.tryParse(amountController.text.trim()) ?? _tx.amount;
+    final finalDate = dateController.text.trim();
     amountController.dispose();
     dateController.dispose();
 
@@ -171,8 +173,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   .map((c) => c.name)
                   .firstOrNull,
               type: selectedType,
-              amount: double.tryParse(amountController.text) ?? _tx.amount,
-              date: dateController.text.trim(),
+              amount: finalAmount,
+              date: finalDate,
             );
       });
       ScaffoldMessenger.of(context).showSnackBar(
