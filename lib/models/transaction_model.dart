@@ -43,7 +43,7 @@ class TransactionModel {
     };
   }
 
-  // Para persistencia local en SQLite (sqflite)
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
