@@ -1,7 +1,27 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'providers/auth_provider.dart';
+import 'providers/finance_provider.dart';
+import 'screens/login_screen.dart';
+import 'services/api_service.dart';
 
 void main() {
-  runApp(const MyApp());
+  final apiService = ApiService();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<ApiService>.value(value: apiService),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) => AuthProvider(apiService),
+        ),
+        ChangeNotifierProvider<FinanceProvider>(
+          create: (_) => FinanceProvider(apiService),
+        ),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -15,11 +35,7 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
-      home: const Scaffold(
-        body: Center(
-          child: Text('FinTrack'),
-        ),
-      ),
+      home: const LoginScreen(),
     );
   }
 }
