@@ -16,6 +16,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
+  static const Duration _requestTimeout = Duration(seconds: 10);
   String? _token;
 
   void setToken(String? token) {
@@ -57,14 +58,16 @@ class ApiService {
   }
 
   Future<String> login(String email, String password) async {
-    final response = await http.post(
-      Uri.parse(ApiConfig.loginEndpoint),
-      headers: _headers(requiresAuth: false),
-      body: jsonEncode({
-        'email': email,
-        'password': password,
-      }),
-    );
+    final response = await http
+        .post(
+          Uri.parse(ApiConfig.loginEndpoint),
+          headers: _headers(requiresAuth: false),
+          body: jsonEncode({
+            'email': email,
+            'password': password,
+          }),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response) as Map<String, dynamic>;
@@ -80,19 +83,23 @@ class ApiService {
 
   Future<void> logout() async {
     if (_token == null) return;
-    final response = await http.post(
-      Uri.parse(ApiConfig.logoutEndpoint),
-      headers: _headers(),
-    );
+    final response = await http
+        .post(
+          Uri.parse(ApiConfig.logoutEndpoint),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
     _token = null;
   }
 
   Future<List<CategoryModel>> getCategories() async {
-    final response = await http.get(
-      Uri.parse(ApiConfig.categoriesEndpoint),
-      headers: _headers(),
-    );
+    final response = await http
+        .get(
+          Uri.parse(ApiConfig.categoriesEndpoint),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response);
@@ -106,22 +113,62 @@ class ApiService {
   }
 
   Future<CategoryModel> createCategory(CategoryModel category) async {
-    final response = await http.post(
-      Uri.parse(ApiConfig.categoriesEndpoint),
-      headers: _headers(),
-      body: jsonEncode(category.toJson()),
-    );
+    final response = await http
+        .post(
+          Uri.parse(ApiConfig.categoriesEndpoint),
+          headers: _headers(),
+          body: jsonEncode(category.toJson()),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
-    final decoded = _decodeBody(response) as Map<String, dynamic>;
-    return CategoryModel.fromJson(decoded);
+    final decoded = _decodeBody(response);
+    if (decoded is Map<String, dynamic>) {
+      final map = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return CategoryModel.fromJson(map);
+    }
+    return category;
+  }
+
+  Future<CategoryModel> updateCategory(int id, CategoryModel category) async {
+    final response = await http
+        .put(
+          Uri.parse('${ApiConfig.categoriesEndpoint}/$id'),
+          headers: _headers(),
+          body: jsonEncode(category.toJson()),
+        )
+        .timeout(_requestTimeout);
+    _checkStatus(response);
+
+    final decoded = _decodeBody(response);
+    if (decoded is Map<String, dynamic>) {
+      final map = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return CategoryModel.fromJson(map);
+    }
+    return category;
+  }
+
+  Future<void> deleteCategory(int id) async {
+    final response = await http
+        .delete(
+          Uri.parse('${ApiConfig.categoriesEndpoint}/$id'),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
+    _checkStatus(response);
   }
 
   Future<List<TransactionModel>> getTransactions() async {
-    final response = await http.get(
-      Uri.parse(ApiConfig.transactionsEndpoint),
-      headers: _headers(),
-    );
+    final response = await http
+        .get(
+          Uri.parse(ApiConfig.transactionsEndpoint),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response);
@@ -135,42 +182,56 @@ class ApiService {
   }
 
   Future<TransactionModel> createTransaction(TransactionModel tx) async {
-    final response = await http.post(
-      Uri.parse(ApiConfig.transactionsEndpoint),
-      headers: _headers(),
-      body: jsonEncode(tx.toJson()),
-    );
+    final response = await http
+        .post(
+          Uri.parse(ApiConfig.transactionsEndpoint),
+          headers: _headers(),
+          body: jsonEncode(tx.toJson()),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response) as Map<String, dynamic>;
-    return TransactionModel.fromJson(decoded);
+    final map = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : decoded;
+    return TransactionModel.fromJson(map);
   }
 
   Future<TransactionModel> updateTransaction(int id, TransactionModel tx) async {
-    final response = await http.put(
-      Uri.parse('${ApiConfig.transactionsEndpoint}/$id'),
-      headers: _headers(),
-      body: jsonEncode(tx.toJson()),
-    );
+    final response = await http
+        .put(
+          Uri.parse('${ApiConfig.transactionsEndpoint}/$id'),
+          headers: _headers(),
+          body: jsonEncode(tx.toJson()),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response) as Map<String, dynamic>;
-    return TransactionModel.fromJson(decoded);
+    final map = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : decoded;
+    return TransactionModel.fromJson(map);
   }
 
   Future<void> deleteTransaction(int id) async {
-    final response = await http.delete(
-      Uri.parse('${ApiConfig.transactionsEndpoint}/$id'),
-      headers: _headers(),
-    );
+    final response = await http
+        .delete(
+          Uri.parse('${ApiConfig.transactionsEndpoint}/$id'),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
   }
 
   Future getSummary() async {
-    final response = await http.get(
-      Uri.parse(ApiConfig.summaryEndpoint),
-      headers: _headers(),
-    );
+    final response = await http
+        .get(
+          Uri.parse(ApiConfig.summaryEndpoint),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
     _checkStatus(response);
 
     final decoded = _decodeBody(response);

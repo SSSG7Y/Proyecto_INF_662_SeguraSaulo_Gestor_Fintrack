@@ -54,12 +54,12 @@ class FinanceProvider extends ChangeNotifier {
 
       await _dbHelper.cacheCategories(_categories);
       await _dbHelper.cacheTransactions(_transactions);
-    } catch (e) {
+    } catch (_) {
       _categories = await _dbHelper.getCachedCategories();
       _transactions = await _dbHelper.getCachedTransactions();
       _recalculateSummaryFromTransactions();
       _isOffline = true;
-      _errorMessage = 'Mostrando datos guardados localmente';
+      _errorMessage = 'Sin conexión con el servidor — mostrando caché local';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -81,6 +81,60 @@ class FinanceProvider extends ChangeNotifier {
       return false;
     } catch (e) {
       _errorMessage = 'Error al crear categoría: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> editCategory(int id, CategoryModel category) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updated = await _apiService.updateCategory(id, category);
+      _categories = _categories
+          .map((c) => c.id == id
+              ? CategoryModel(
+                  id: id,
+                  name: updated.name.isNotEmpty ? updated.name : category.name,
+                  type: updated.type ?? category.type,
+                )
+              : c)
+          .toList();
+      await _dbHelper.cacheCategories(_categories);
+      await loadAllData();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = 'Error al actualizar categoría: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> removeCategory(int id) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _apiService.deleteCategory(id);
+      _categories = _categories.where((c) => c.id != id).toList();
+      await _dbHelper.cacheCategories(_categories);
+      await loadAllData();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = 'Error al eliminar categoría: $e';
       return false;
     } finally {
       _isLoading = false;
