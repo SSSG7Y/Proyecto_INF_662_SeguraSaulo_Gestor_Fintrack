@@ -4,7 +4,9 @@ import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/finance_provider.dart';
+import 'categories_screen.dart';
 import 'login_screen.dart';
+import 'transaction_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,6 +16,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  String _typeFilter = 'todos';
+  String _searchQuery = '';
+
   @override
   void initState() {
     super.initState();
@@ -183,6 +188,26 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openDetail(TransactionModel tx) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TransactionDetailScreen(transaction: tx),
+      ),
+    );
+    if (mounted) {
+      context.read<FinanceProvider>().loadAllData();
+    }
+  }
+
+  Future<void> _openCategories() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+    );
+    if (mounted) {
+      context.read<FinanceProvider>().loadAllData();
+    }
+  }
+
   Future<void> _confirmDelete(TransactionModel tx) async {
     if (tx.id == null) return;
     final finance = context.read<FinanceProvider>();
@@ -207,14 +232,36 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  List<TransactionModel> _applyFilters(List<TransactionModel> list) {
+    return list.where((tx) {
+      final matchesType = _typeFilter == 'todos' ||
+          tx.type.toLowerCase() == _typeFilter.toLowerCase();
+      final q = _searchQuery.trim().toLowerCase();
+      if (q.isEmpty) return matchesType;
+
+      final catLabel =
+          (tx.categoryName ?? 'categoría #${tx.categoryId}').toLowerCase();
+      final matchesQuery = catLabel.contains(q) ||
+          tx.date.toLowerCase().contains(q) ||
+          tx.amount.toString().contains(q);
+      return matchesType && matchesQuery;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final finance = context.watch<FinanceProvider>();
+    final filteredTransactions = _applyFilters(finance.transactions);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('FinTrack — Resumen'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.category),
+            onPressed: _openCategories,
+            tooltip: 'Categorías',
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => finance.loadAllData(),
@@ -238,13 +285,22 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (finance.isOffline)
+                  if (finance.errorMessage != null)
                     Card(
-                      color: Colors.amber.shade100,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'Modo sin conexión: mostrando datos en caché local.',
+                      color: finance.isOffline
+                          ? Colors.amber.shade100
+                          : Colors.red.shade100,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(finance.errorMessage!)),
+                            TextButton.icon(
+                              onPressed: () => finance.loadAllData(),
+                              icon: const Icon(Icons.replay, size: 18),
+                              label: const Text('Reintentar'),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -273,24 +329,46 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Buscar por categoría, fecha o monto',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) => setState(() => _searchQuery = val),
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'todos', label: Text('Todos')),
+                      ButtonSegment(value: 'ingreso', label: Text('Ingresos')),
+                      ButtonSegment(value: 'egreso', label: Text('Egresos')),
+                    ],
+                    selected: {_typeFilter},
+                    onSelectionChanged: (selection) {
+                      setState(() => _typeFilter = selection.first);
+                    },
+                  ),
                   const SizedBox(height: 16),
                   const Text(
                     'Transacciones',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  if (finance.transactions.isEmpty)
+                  if (filteredTransactions.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
-                        child: Text('No hay transacciones registradas.'),
+                        child: Text('No hay transacciones para mostrar.'),
                       ),
                     )
                   else
-                    ...finance.transactions.map((tx) {
+                    ...filteredTransactions.map((tx) {
                       final isIncome = tx.type.toLowerCase() == 'ingreso';
                       return Card(
                         child: ListTile(
+                          onTap: () => _openDetail(tx),
                           leading: Icon(
                             isIncome
                                 ? Icons.arrow_downward
