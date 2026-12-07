@@ -129,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     const Text(
-                      'FinTrack',
+                      'FinTrack - SSSG',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 30,
