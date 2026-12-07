@@ -21,7 +21,7 @@ class CategoryModel {
 
   Map<String, dynamic> toJson() {
     final normalizedType =
-        (type != null && type!.trim().isNotEmpty) ? type!.trim() : 'general';
+        (type != null && type!.trim().isNotEmpty) ? type!.trim() : 'egreso';
     return {
       'name': name,
       'type': normalizedType,

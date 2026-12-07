@@ -27,7 +27,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final finance = context.read<FinanceProvider>();
     final newCategory = CategoryModel(
       name: _nameController.text.trim(),
-      type: 'general',
+      type: 'egreso',
     );
 
     final ok = await finance.addCategory(newCategory);
@@ -90,7 +90,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     name: editController.text.trim(),
                     type: (category.type != null && category.type!.isNotEmpty)
                         ? category.type
-                        : 'general',
+                        : 'egreso',
                   ),
                 );
                 if (dialogContext.mounted) {

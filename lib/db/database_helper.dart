@@ -21,8 +21,9 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: _createDB,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -39,13 +40,24 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE transactions (
         id INTEGER PRIMARY KEY,
-        category_id INTEGER NOT NULL,
+        category_id INTEGER,
         category_name TEXT,
+        name TEXT,
+        description TEXT,
         type TEXT NOT NULL,
         amount REAL NOT NULL,
-        date TEXT NOT NULL
+        date TEXT NOT NULL,
+        time TEXT
       )
     ''');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE transactions ADD COLUMN name TEXT');
+      await db.execute('ALTER TABLE transactions ADD COLUMN description TEXT');
+      await db.execute('ALTER TABLE transactions ADD COLUMN time TEXT');
+    }
   }
 
   Future<void> cacheCategories(List<CategoryModel> categories) async {

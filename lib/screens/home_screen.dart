@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
-import '../providers/auth_provider.dart';
 import '../providers/finance_provider.dart';
 import '../widgets/summary_card_widget.dart';
 import '../widgets/theme_toggle_button.dart';
 import '../widgets/transaction_tile_widget.dart';
 import 'categories_screen.dart';
 import 'login_screen.dart';
+import 'search_screen.dart';
+import 'stats_screen.dart';
 import 'transaction_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -19,9 +20,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  int _navIndex = 0;
   String _typeFilter = 'todos';
-  int? _categoryFilter; // null = todas las categorías
-  String _searchQuery = '';
+  double _metaAhorro = 1000.0;
+  String _plazoAhorro = 'Corto plazo';
 
   @override
   void initState() {
@@ -33,16 +35,275 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  String _formatDateTimeNow(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '$y-$m-$d $hh:$mm';
+  DateTime _nowLocal() => DateTime.now().toLocal();
+
+  String _formatDateNow(DateTime dt) {
+    final local = dt.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _formatTimeNow(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  double _sumByType(List<TransactionModel> list, String type) {
+    return list
+        .where((tx) => tx.type.toLowerCase() == type.toLowerCase())
+        .fold(0.0, (sum, tx) => sum + tx.amount);
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cerrar sesión'),
+        content: const Text('¿Deseas cerrar tu sesión actual?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _openSearchScreen() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SearchScreen(initialTypeFilter: _typeFilter),
+      ),
+    );
+    if (mounted) {
+      context.read<FinanceProvider>().loadAllData();
+    }
+  }
+
+  Future<void> _editSavingsGoal() async {
+    final controller = TextEditingController(
+      text: _metaAhorro.toStringAsFixed(0),
+    );
+    String selectedTerm = _plazoAhorro;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Meta de ahorro'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: controller,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Monto meta',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: selectedTerm,
+                decoration: const InputDecoration(
+                  labelText: 'Plazo de la meta',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'Corto plazo',
+                    child: Text('Corto plazo'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Largo plazo',
+                    child: Text('Largo plazo'),
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setDialogState(() => selectedTerm = val);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final parsed = double.tryParse(
+                  controller.text.trim().replaceAll(',', '.'),
+                );
+                if (parsed == null || parsed <= 0) return;
+                setState(() {
+                  _metaAhorro = parsed;
+                  _plazoAhorro = selectedTerm;
+                });
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (updated == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Meta actualizada: \$${_metaAhorro.toStringAsFixed(2)} ($_plazoAhorro)',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openSavingsDialog({TransactionModel? existing}) async {
+    final finance = context.read<FinanceProvider>();
+    final descController =
+        TextEditingController(text: existing?.description ?? '');
+    final amountController = TextEditingController(
+      text: existing != null ? existing.amount.toString() : '',
+    );
+
+    final isNew = existing == null;
+    final now = _nowLocal();
+    final displayDate = isNew ? _formatDateNow(now) : existing.date;
+    final displayTime =
+        isNew ? _formatTimeNow(now) : (existing.time ?? 'Sin hora');
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isNew ? 'Nuevo ahorro' : 'Editar ahorro'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: descController,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Monto',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Fecha y hora',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.lock_clock, size: 20),
+                ),
+                child: Text('$displayDate  •  $displayTime'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final desc = descController.text.trim();
+              final parsedAmount = double.tryParse(
+                amountController.text.trim().replaceAll(',', '.'),
+              );
+              if (parsedAmount == null || parsedAmount <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Ingresa un monto válido')),
+                );
+                return;
+              }
+
+              final fallbackCatId = existing?.categoryId ??
+                  (finance.categories.isNotEmpty
+                      ? finance.categories.first.id
+                      : 1);
+              final currentNow = _nowLocal();
+              final dateVal = isNew ? _formatDateNow(currentNow) : existing.date;
+              final timeVal =
+                  isNew ? _formatTimeNow(currentNow) : existing.time;
+
+              final txModel = TransactionModel(
+                id: existing?.id,
+                categoryId: fallbackCatId,
+                name: 'Ahorro',
+                description: desc.isEmpty ? null : desc,
+                type: 'ahorro',
+                amount: parsedAmount,
+                date: dateVal,
+                time: timeVal,
+              );
+
+              final ok = isNew
+                  ? await finance.addTransaction(txModel)
+                  : await finance.editTransaction(existing.id!, txModel);
+
+              if (ok) {
+                await finance.loadAllData();
+              }
+
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext, ok);
+              }
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ahorro guardado correctamente')),
+      );
+    } else if (finance.errorMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(finance.errorMessage!)),
+      );
+    }
   }
 
   Future<void> _openTransactionDialog({TransactionModel? existing}) async {
+    if (existing != null && existing.type.toLowerCase() == 'ahorro') {
+      await _openSavingsDialog(existing: existing);
+      return;
+    }
+
     final finance = context.read<FinanceProvider>();
     if (finance.categories.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -59,13 +320,19 @@ class _HomeScreenState extends State<HomeScreen> {
       selectedCategoryId = finance.categories.first.id ?? 1;
     }
 
-    String selectedType = existing?.type ?? 'egreso';
+    String selectedType =
+        (existing?.type == 'ingreso') ? 'ingreso' : 'egreso';
+    final descController =
+        TextEditingController(text: existing?.description ?? '');
     final amountController = TextEditingController(
       text: existing != null ? existing.amount.toString() : '',
     );
+
     final isNew = existing == null;
-    final displayTimestamp =
-        isNew ? _formatDateTimeNow(DateTime.now()) : existing.date;
+    final now = _nowLocal();
+    final displayDate = isNew ? _formatDateNow(now) : existing.date;
+    final displayTime =
+        isNew ? _formatTimeNow(now) : (existing.time ?? 'Sin hora');
 
     final saved = await showDialog<bool>(
       context: context,
@@ -100,6 +367,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           setDialogState(() => selectedCategoryId = val);
                         }
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: descController,
+                      decoration: const InputDecoration(
+                        labelText: 'Descripción',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -138,17 +413,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     InputDecorator(
                       decoration: InputDecoration(
                         labelText: isNew
-                            ? 'Fecha y hora actuales (tiempo real)'
-                            : 'Fecha registrada',
+                            ? 'Fecha y hora actuales (no editables)'
+                            : 'Fecha y hora registradas',
                         border: const OutlineInputBorder(),
                         prefixIcon: const Icon(Icons.lock_clock, size: 20),
                       ),
-                      child: Text(
-                        displayTimestamp,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                      child: Text('$displayDate  •  $displayTime'),
                     ),
                   ],
                 ),
@@ -170,16 +440,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       return;
                     }
 
-                    final recordedDate = isNew
-                        ? _formatDateTimeNow(DateTime.now())
-                        : existing.date;
+                    final catName = finance.categories
+                        .firstWhere((c) => c.id == selectedCategoryId)
+                        .name;
+                    final desc = descController.text.trim();
+                    final currentNow = _nowLocal();
 
                     final txModel = TransactionModel(
                       id: existing?.id,
                       categoryId: selectedCategoryId,
+                      categoryName: catName,
+                      description: desc.isEmpty ? null : desc,
                       type: selectedType,
                       amount: parsedAmount,
-                      date: recordedDate,
+                      date: isNew ? _formatDateNow(currentNow) : existing.date,
+                      time: isNew
+                          ? _formatTimeNow(currentNow)
+                          : existing.time,
                     );
 
                     final ok = isNew
@@ -218,24 +495,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (mounted) {
-      context.read<FinanceProvider>().loadAllData();
-    }
-  }
-
-  Future<void> _openCategories() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-    );
-    if (mounted) {
-      setState(() {
-        if (_categoryFilter != null &&
-            !context
-                .read<FinanceProvider>()
-                .categories
-                .any((c) => c.id == _categoryFilter)) {
-          _categoryFilter = null;
-        }
-      });
       context.read<FinanceProvider>().loadAllData();
     }
   }
@@ -279,67 +538,54 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _logout() async {
-    await context.read<AuthProvider>().logout();
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
+  List<TransactionModel> _applyTypeFilter(List<TransactionModel> list) {
+    if (_typeFilter == 'todos') return list;
+    return list
+        .where((tx) => tx.type.toLowerCase() == _typeFilter.toLowerCase())
+        .toList();
   }
 
-  List<TransactionModel> _applyFilters(List<TransactionModel> list) {
-    return list.where((tx) {
-      final matchesType = _typeFilter == 'todos' ||
-          tx.type.toLowerCase() == _typeFilter.toLowerCase();
-      final matchesCategory =
-          _categoryFilter == null || tx.categoryId == _categoryFilter;
-
-      final q = _searchQuery.trim().toLowerCase();
-      if (q.isEmpty) return matchesType && matchesCategory;
-
-      final catLabel =
-          (tx.categoryName ?? 'categoría #${tx.categoryId}').toLowerCase();
-      final matchesQuery = catLabel.contains(q) ||
-          tx.date.toLowerCase().contains(q) ||
-          tx.amount.toString().contains(q);
-      return matchesType && matchesCategory && matchesQuery;
-    }).toList();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final finance = context.watch<FinanceProvider>();
-    final filteredTransactions = _applyFilters(finance.transactions);
-    final validCategoryFilter = _categoryFilter != null &&
-            finance.categories.any((c) => c.id == _categoryFilter)
-        ? _categoryFilter
-        : null;
+  Widget _buildOverviewTab(FinanceProvider finance) {
+    final visibleTransactions = _applyTypeFilter(finance.transactions);
+    final totalIngresos = _sumByType(finance.transactions, 'ingreso');
+    final totalEgresos = _sumByType(finance.transactions, 'egreso');
+    final totalAhorro = _sumByType(finance.transactions, 'ahorro');
+    final totalBalance = totalIngresos - totalEgresos;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('FinTrack — Resumen'),
+        title: const Text('Resumen'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.flag),
+            onPressed: _editSavingsGoal,
+            tooltip: 'Meta de ahorro',
+          ),
           const ThemeToggleButton(),
           IconButton(
-            icon: const Icon(Icons.category),
-            onPressed: _openCategories,
-            tooltip: 'Categorías',
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => finance.loadAllData(),
-            tooltip: 'Actualizar',
-          ),
-          IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: _logout,
+            onPressed: _confirmLogout,
             tooltip: 'Cerrar sesión',
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _openTransactionDialog(),
-        child: const Icon(Icons.add),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'btn_ahorro',
+            onPressed: () => _openSavingsDialog(),
+            tooltip: 'Nuevo ahorro',
+            child: const Icon(Icons.savings),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton(
+            heroTag: 'btn_tx',
+            onPressed: () => _openTransactionDialog(),
+            tooltip: 'Nueva transacción',
+            child: const Icon(Icons.add),
+          ),
+        ],
       ),
       body: finance.isLoading && finance.transactions.isEmpty
           ? const Center(child: CircularProgressIndicator())
@@ -368,64 +614,65 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   SummaryCardWidget(
-                    ingresos: finance.ingresos,
-                    egresos: finance.egresos,
-                    balance: finance.balance,
+                    ingresos: totalIngresos,
+                    egresos: totalEgresos,
+                    balance: totalBalance,
+                    ahorro: totalAhorro,
+                    metaAhorro: _metaAhorro,
+                    plazoAhorro: _plazoAhorro,
+                    onEditGoal: _editSavingsGoal,
                   ),
                   const SizedBox(height: 12),
                   TextField(
+                    readOnly: true,
+                    onTap: _openSearchScreen,
                     decoration: const InputDecoration(
                       labelText: 'Buscar por categoría, fecha o monto',
                       prefixIcon: Icon(Icons.search),
+                      suffixIcon: Icon(Icons.tune),
                       border: OutlineInputBorder(),
                     ),
-                    onChanged: (val) => setState(() => _searchQuery = val),
                   ),
                   const SizedBox(height: 10),
                   SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 10,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                     segments: const [
-                      ButtonSegment(value: 'todos', label: Text('Todos')),
-                      ButtonSegment(value: 'ingreso', label: Text('Ingresos')),
-                      ButtonSegment(value: 'egreso', label: Text('Egresos')),
+                      ButtonSegment(
+                        value: 'todos',
+                        label: Text('Todos', maxLines: 1, softWrap: false),
+                      ),
+                      ButtonSegment(
+                        value: 'ingreso',
+                        label: Text('Ingresos', maxLines: 1, softWrap: false),
+                      ),
+                      ButtonSegment(
+                        value: 'egreso',
+                        label: Text('Egresos', maxLines: 1, softWrap: false),
+                      ),
+                      ButtonSegment(
+                        value: 'ahorro',
+                        label: Text('Ahorro', maxLines: 1, softWrap: false),
+                      ),
                     ],
                     selected: {_typeFilter},
                     onSelectionChanged: (selection) {
                       setState(() => _typeFilter = selection.first);
                     },
                   ),
-                  if (finance.categories.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<int?>(
-                      initialValue: validCategoryFilter,
-                      decoration: const InputDecoration(
-                        labelText: 'Filtrar por categoría',
-                        prefixIcon: Icon(Icons.filter_list),
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('Todas las categorías'),
-                        ),
-                        ...finance.categories
-                            .where((c) => c.id != null)
-                            .map(
-                              (cat) => DropdownMenuItem<int?>(
-                                value: cat.id,
-                                child: Text(cat.name),
-                              ),
-                            ),
-                      ],
-                      onChanged: (val) => setState(() => _categoryFilter = val),
-                    ),
-                  ],
                   const SizedBox(height: 16),
                   const Text(
                     'Transacciones',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  if (filteredTransactions.isEmpty)
+                  if (visibleTransactions.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
@@ -433,7 +680,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     )
                   else
-                    ...filteredTransactions.map(
+                    ...visibleTransactions.map(
                       (tx) => TransactionTileWidget(
                         transaction: tx,
                         onTap: () => _openDetail(tx),
@@ -444,6 +691,50 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.watch<FinanceProvider>();
+
+    final pages = [
+      _buildOverviewTab(finance),
+      StatsScreen(metaAhorro: _metaAhorro),
+      const CategoriesScreen(),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _navIndex,
+        children: pages,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        onDestinationSelected: (index) {
+          setState(() => _navIndex = index);
+          if (index == 0 || index == 1) {
+            finance.loadAllData();
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet),
+            label: 'Resumen',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Estadísticas',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.category_outlined),
+            selectedIcon: Icon(Icons.category),
+            label: 'Categorías',
+          ),
+        ],
+      ),
     );
   }
 }
